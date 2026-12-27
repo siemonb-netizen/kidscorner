@@ -60,7 +60,7 @@ async function loadSchedule(){
 }
 
 function loadAll(){
-  return Promise.all([loadPeople(), loadPickups(), loadVacations(), loadSchedule()]);
+  return Promise.all([loadPeople(), loadPickups(), loadVacations(), loadSchedule(), loadKids()]);
 }
 
 // De familiecode zit in de gedeelde link (#code=...) en wordt daarna op het toestel onthouden.
@@ -123,7 +123,7 @@ async function initSupabase(){
 function renderLegend(){
   const el = $('legend');
   if(!people.length){ el.innerHTML = '<span class="placeholder">Nog geen personen toegevoegd.</span>'; return; }
-  el.innerHTML = people.map(p => `<span class="chip"><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>`).join('');
+  el.innerHTML = people.map(p => `<span class="chip"><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>`).join('') + kidsLegend();
 }
 
 function renderMonthLabel(){
@@ -151,29 +151,33 @@ function renderCalendar(){
     const key = fmt(date);
     const vac = vacations[key];
     const pk = pickups[key];
+    const hobs = hobbiesOn(key);
     const isWeekend = dow === 0 || dow === 6;
+    const isEmptyWeekend = isWeekend && !vac && !pk && !hobs.length;
     const dayKey = DAYKEYS[dow];
     const schoolTime = dayKey ? (schedule[dayKey] || '') : '';
 
     let rowClass = 'day';
-    if(isWeekend) rowClass += ' weekend';
+    if(isEmptyWeekend) rowClass += ' weekend';
     if(vac) rowClass += ' vacation';
     if(key === fmt(new Date())) rowClass += ' today';
 
     let inner = '';
     const assign = pk ? `<div class="assign"><span class="dot" style="background:${pk.color||'#999'}"></span><span class="name">${escapeHtml(pk.personName)}</span></div>${pk.note ? `<div class="placeholder">${escapeHtml(pk.note)}</div>` : ''}` : '';
     if(vac){
-      inner = `<div class="dayinfo"><div class="vlabel">${escapeHtml(vac.label || 'Vakantie / vrije dag')}</div>${assign}</div><div class="arrow">›</div>`;
-    } else if(isWeekend){
+      inner = `<div class="dayinfo"><div class="vlabel">${escapeHtml(vac.label || 'Vakantie / vrije dag')}</div>${assign}${hobbyLines(hobs)}</div><div class="arrow">›</div>`;
+    } else if(isEmptyWeekend){
       inner = `<div class="dayinfo"><span class="placeholder">—</span></div>`;
+    } else if(isWeekend){
+      inner = `<div class="dayinfo">${assign}${hobbyLines(hobs)}</div><div class="arrow">›</div>`;
     } else {
       inner = `<div class="dayinfo">
         <div class="daytime">${escapeHtml(schoolTime)}</div>
-        ${assign || `<div class="placeholder">Nog niet ingepland</div>`}
+        ${assign || `<div class="placeholder">Nog niet ingepland</div>`}${hobbyLines(hobs)}
       </div><div class="arrow">›</div>`;
     }
 
-    weekHtml += `<button type="button" class="${rowClass}" data-date="${key}" ${isWeekend && !vac ? 'data-nodetail="1"' : ''}>
+    weekHtml += `<button type="button" class="${rowClass}" data-date="${key}" ${isEmptyWeekend ? 'data-nodetail="1"' : ''}>
       <div class="daynum"><b>${d}</b><span>${WEEKDAY_SHORT[dow]}</span></div>
       ${inner}
     </button>`;
@@ -221,7 +225,7 @@ function renderYearGrid(){
         if(i > 0) cls += ' mleft';
         monthLabel = d.toLocaleDateString('nl-BE',{month:'short'}).replace('.','') + (d.getMonth()===0 ? '<br>' + d.getFullYear() : '');
       }
-      cells += `<td class="${cls}" data-date="${key}"${style}><span class="ynum">${d.getDate()}</span>${pk ? `<span class="ydotrow"><span class="ydot" style="background:${pk.color}"></span></span>` : ''}</td>`;
+      cells += `<td class="${cls}" data-date="${key}"${style}><span class="ynum">${d.getDate()}</span>${pk ? `<span class="ydotrow"><span class="ydot" style="background:${pk.color}"></span></span>` : ''}${hobbyBars(hobbiesOn(key))}</td>`;
       d.setDate(d.getDate()+1);
     }
     html += `<tr data-week="${monday}"><td class="monthcell">${monthLabel}</td>${cells}</tr>`;
@@ -238,7 +242,7 @@ function onYearClick(e){
   const td = e.target.closest('td.ycell');
   if(!td) return;
   const key = td.getAttribute('data-date');
-  if(td.classList.contains('weekend')) return;
+  if(td.classList.contains('weekend') && !pickups[key] && !hobbiesOn(key).length) return;
   openDaySheet(key);
 }
 
@@ -287,7 +291,7 @@ function goToday(){
 
 function setView(v){
   if(v === currentView) return;
-  if(v==='month'){ const d = topWeek(); if(d){ d.setDate(d.getDate()+6); viewMonth = new Date(d.getFullYear(), d.getMonth(), 1); } }
+  if(currentView==='year'){ const d = topWeek(); if(d){ d.setDate(d.getDate()+6); viewMonth = new Date(d.getFullYear(), d.getMonth(), 1); } }
   currentView = v;
   $('viewMonthBtn').classList.toggle('active', v==='month');
   $('viewYearBtn').classList.toggle('active', v==='year');
@@ -295,6 +299,10 @@ function setView(v){
   $('yearGrid').classList.toggle('hidden', v!=='year');
   $('prevMonth').classList.toggle('hidden', v!=='month');
   $('nextMonth').classList.toggle('hidden', v!=='month');
+  $('viewKidsBtn').classList.toggle('active', v==='kids');
+  $('kidsView').classList.toggle('hidden', v!=='kids');
+  document.querySelector('.monthnav').classList.toggle('hidden', v==='kids');
+  if(v==='kids'){ renderKids(); return; }
   const now = new Date();
   const isNow = viewMonth.getFullYear()===now.getFullYear() && viewMonth.getMonth()===now.getMonth();
   if(v==='year'){ while(viewMonth.getFullYear() > yearTo) yearTo++; renderYearGrid(); }
@@ -306,6 +314,7 @@ function setView(v){
 }
 
 function refreshViews(){
+  if(currentView==='kids'){ renderKids(); return; }
   if(currentView==='year') renderYearGrid();
   else { const cal = $('calendar'), top = cal.scrollTop; renderCalendar(); cal.scrollTop = top; }
 }
@@ -329,6 +338,7 @@ function openDaySheet(key){ if(!configured){ toast('Nog niet verbonden.'); retur
     <div class="closebar"><span></span></div>
     <h2>${escapeHtml(niceDate)}</h2>
     <p class="sub">${escapeHtml(schoolTime)}${vac ? ' · <button class="mini" id="btnEditVac">vrije dag aanpassen</button>' : ''}</p>
+    ${hobbyLines(hobbiesOn(key))}
     ${pk ? `<div class="current-assign">
         <div class="who"><span class="dot" style="background:${pk.color||'#999'}"></span>${escapeHtml(pk.personName)}</div>
         <button class="mini" id="btnClearPickup">verwijderen</button>
@@ -575,10 +585,12 @@ $('yearGrid').addEventListener('click', onYearClick);
 $('yearGrid').addEventListener('scroll', onYearScroll, { passive:true });
 $('viewMonthBtn').addEventListener('click', ()=>setView('month'));
 $('viewYearBtn').addEventListener('click', ()=>setView('year'));
+$('viewKidsBtn').addEventListener('click', ()=>setView('kids'));
+$('kidsView').addEventListener('click', onKidsClick);
 $('btnPeople').addEventListener('click', openPeopleSheet);
 $('btnVacation').addEventListener('click', openVacationSheet);
 $('btnSchedule').addEventListener('click', openScheduleSheet);
-['daySheetBackdrop','peopleSheetBackdrop','vacationSheetBackdrop','scheduleSheetBackdrop'].forEach(id=>{
+['daySheetBackdrop','peopleSheetBackdrop','vacationSheetBackdrop','scheduleSheetBackdrop','kidSheetBackdrop'].forEach(id=>{
   $(id).addEventListener('click', (e)=>{ if(e.target.id===id) closeSheet(id); });
 });
 

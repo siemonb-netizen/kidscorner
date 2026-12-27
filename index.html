@@ -7,8 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="favicon.png?v=4">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=4">
 <meta name="theme-color" content="#e8763c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -31,7 +31,7 @@
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
   #app{max-width:640px;margin:0 auto;padding:14px 14px 0;display:flex;flex-direction:column;height:calc(100vh - var(--safe-t) - var(--safe-b));height:calc(100dvh - var(--safe-t) - var(--safe-b))}
   #app>*{flex:none}
-  #app>#yearGrid,#app>#calendar{flex:1 1 0;min-height:300px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
+  #app>#yearGrid,#app>#calendar,#app>#kidsView{flex:1 1 0;min-height:300px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
   header{padding:2px 2px 6px}
   h1{font-size:1.3rem;margin:0 0 2px;font-weight:700}
   .sub{color:var(--sub);font-size:.85rem;margin:0}
@@ -81,7 +81,7 @@
   .closebar span{width:36px;height:4px;border-radius:3px;background:var(--line);display:block}
   .field{margin-bottom:12px}
   .field label{display:block;font-size:.75rem;color:var(--sub);font-weight:700;margin-bottom:5px;text-transform:uppercase;letter-spacing:.02em}
-  .field input[type=text],.field input[type=date],.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;
+  .field input[type=text],.field input[type=date],.field input[type=time],.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;
     padding:10px;font-family:inherit;font-size:.92rem;background:var(--bg);color:var(--ink)}
   .field textarea{resize:vertical;min-height:50px}
   .people-grid{display:flex;flex-wrap:wrap;gap:8px}
@@ -123,6 +123,26 @@
   .yeartable td .ydot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-top:1px}
   .yeartable td .yvac{font-size:.55rem;color:var(--sub)}
   .monthcell{font-size:.58rem;font-weight:700;color:var(--sub);text-align:left!important;padding-left:4px!important;width:28px}
+  .hobline{display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--sub);margin-top:2px}
+  .hobbar{width:4px;height:11px;border-radius:2px;flex:none}
+  .day.today .hobline,.day.vacation .hobline{color:var(--ink)}
+  .sheet .hobline{font-size:.8rem;margin:0 0 8px}
+  .ybars{position:absolute;left:4px;right:4px;bottom:2px;display:flex;gap:2px;height:2px}
+  .ybars i{flex:1;border-radius:1px;opacity:.75}
+  #kidsView{padding:10px 0 24px}
+  .kidcard{background:var(--card);border:1px solid var(--line);border-left:4px solid;border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
+  .kidhead{display:flex;align-items:center;gap:12px}
+  .kidhead h2{font-size:1.05rem;margin:0}
+  .kidname{flex:1;min-width:0}
+  .kidhead .mini{padding:8px 0}
+  .kidavatar{width:40px;height:40px;border-radius:50%;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .kidinfo{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem;margin:10px 0 0}
+  .hobrow{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin-top:8px;font-family:inherit;color:var(--ink);cursor:pointer}
+  .hobrow b{display:block;font-size:.88rem}
+  .hobrow span{display:block;font-size:.76rem;color:var(--sub)}
+  .addhob,.addkid{width:100%;margin-top:10px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .two .field{min-width:0}
 </style>
 </head>
 <body>
@@ -142,6 +162,7 @@
   <div class="viewToggle">
     <button type="button" class="toggleBtn" id="viewMonthBtn">Maand</button>
     <button type="button" class="toggleBtn active" id="viewYearBtn">Jaar</button>
+    <button type="button" class="toggleBtn" id="viewKidsBtn">Kinderen</button>
   </div>
 
   <div class="monthnav">
@@ -153,12 +174,15 @@
 
   <div id="calendar" class="hidden"></div>
   <div id="yearGrid"></div>
+  <div id="kidsView" class="hidden"></div>
 </div>
 
 <div class="sheet-backdrop hidden" id="daySheetBackdrop"><div class="sheet" id="daySheet"></div></div>
 <div class="sheet-backdrop hidden" id="peopleSheetBackdrop"><div class="sheet" id="peopleSheet"></div></div>
 <div class="sheet-backdrop hidden" id="vacationSheetBackdrop"><div class="sheet" id="vacationSheet"></div></div>
 <div class="sheet-backdrop hidden" id="scheduleSheetBackdrop"><div class="sheet" id="scheduleSheet"></div></div>
+
+<div class="sheet-backdrop hidden" id="kidSheetBackdrop"><div class="sheet" id="kidSheet"></div></div>
 
 <div class="sheet-backdrop hidden" id="codeSheetBackdrop"><div class="sheet" id="codeSheet"></div></div>
 
@@ -168,8 +192,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=4"></script>
+<script src="kids.js?v=4"></script>
+<script src="app.js?v=4"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
