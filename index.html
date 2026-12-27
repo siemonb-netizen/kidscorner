@@ -18,19 +18,21 @@
   :root{
     --bg:#faf7f2; --card:#ffffff; --ink:#2b2520; --sub:#8a7f72;
     --line:#ece4d8; --accent:#e8763c; --accent-ink:#ffffff;
-    --vacation-tint:#fcd9a8; --vacation-tint2:#f6c27a; --shadow:0 2px 10px rgba(60,40,10,.06);
+    --vacation-tint:#e4e4e4; --vacation-tint2:#cfcfcf; --today-tint:#f4a3a0; --today-tint2:#e5635e; --shadow:0 2px 10px rgba(60,40,10,.06);
     --radius:16px; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
   }
   @media (prefers-color-scheme: dark){
     :root{ --bg:#1c1814; --card:#272019; --ink:#f1ece3; --sub:#b8ac9c;
-      --line:#3a3127; --accent:#f08a4b; --accent-ink:#1c1814; --vacation-tint:#5a4420; --vacation-tint2:#6b5126; --shadow:0 2px 12px rgba(0,0,0,.35); }
+      --line:#3a3127; --accent:#f08a4b; --accent-ink:#1c1814; --vacation-tint:#3d3d3d; --vacation-tint2:#4d4d4d; --today-tint:#a83a36; --today-tint2:#7f2623; --shadow:0 2px 12px rgba(0,0,0,.35); }
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:'Quicksand',system-ui,sans-serif;
     padding-top:var(--safe-t);padding-bottom:var(--safe-b)}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-  #app{max-width:640px;margin:0 auto;padding:14px 14px 40px}
-  header{padding:6px 2px 14px}
+  #app{max-width:640px;margin:0 auto;padding:14px 14px 0;display:flex;flex-direction:column;height:calc(100vh - var(--safe-t) - var(--safe-b));height:calc(100dvh - var(--safe-t) - var(--safe-b))}
+  #app>*{flex:none}
+  #app>#yearGrid,#app>#calendar{flex:1 1 0;min-height:300px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
+  header{padding:2px 2px 6px}
   h1{font-size:1.3rem;margin:0 0 2px;font-weight:700}
   .sub{color:var(--sub);font-size:.85rem;margin:0}
   .toprow{display:flex;gap:8px;margin-top:12px}
@@ -43,16 +45,20 @@
   .viewToggle{display:flex;gap:6px;margin:10px 0 2px}
   .toggleBtn{flex:1;padding:8px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-family:inherit;font-weight:700;font-size:.8rem}
   .toggleBtn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  .monthnav{display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px}
+  .monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 8px}
   .monthnav button{background:var(--card);border:1px solid var(--line);border-radius:10px;width:38px;height:38px;
     font-size:1rem;color:var(--ink);box-shadow:var(--shadow)}
-  .monthnav .label{font-weight:700;font-size:1rem}
+  .monthnav .label{font-weight:700;font-size:1rem;flex:1}
+  .monthnav #btnToday{width:auto;padding:0 14px;font-size:.8rem;font-weight:700;font-family:inherit}
+  .monthnav button.hidden{display:none}
   .week{margin-bottom:12px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
   .day{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;
     background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;font-family:inherit;color:var(--ink)}
   .day:last-child{border-bottom:none}
   .day.weekend{opacity:.55;cursor:default}
   .day.vacation{background:repeating-linear-gradient(45deg,var(--vacation-tint),var(--vacation-tint) 7px,var(--vacation-tint2) 7px,var(--vacation-tint2) 14px);opacity:1}
+  .day.today{background:repeating-linear-gradient(45deg,var(--today-tint),var(--today-tint) 7px,var(--today-tint2) 7px,var(--today-tint2) 14px);opacity:1}
+  .day.today *{color:var(--ink)}
   .daynum{width:40px;flex:none;text-align:center}
   .daynum b{display:block;font-size:1.05rem;line-height:1.1}
   .daynum span{display:block;font-size:.65rem;color:var(--sub);text-transform:uppercase;letter-spacing:.03em}
@@ -61,6 +67,7 @@
   .assign{display:flex;align-items:center;gap:6px;margin-top:2px}
   .assign .dot{width:10px;height:10px}
   .assign .name{font-size:.8rem;font-weight:700}
+  .day.vacation .vlabel,.day.vacation .placeholder,.day.vacation .daynum span{color:var(--ink)}
   .placeholder{font-size:.78rem;color:var(--sub);font-style:italic}
   .vlabel{font-size:.82rem;font-weight:700;color:var(--sub)}
   .arrow{color:var(--sub);font-size:1.1rem;flex:none}
@@ -101,14 +108,16 @@
     color:var(--bg);padding:9px 16px;border-radius:999px;font-size:.8rem;font-weight:600;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s}
   .toast.show{opacity:1}
   .hidden{display:none}
-  #yearGrid{margin-top:4px;overflow-x:auto}
-  .yeartable{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);font-size:.62rem}
-  .yeartable th{padding:5px 2px;font-size:.6rem;color:var(--sub);font-weight:700;text-transform:uppercase;border-bottom:1px solid var(--line)}
-  .yeartable td{border:1px solid var(--line);text-align:center;padding:2px 1px;height:26px;position:relative;vertical-align:middle;color:var(--ink)}
+  .yeartable{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:var(--card);box-shadow:var(--shadow);font-size:.62rem}
+  .yeartable th{padding:5px 2px;font-size:.6rem;color:var(--sub);font-weight:700;text-transform:uppercase;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;background:var(--card)}
+  .yeartable td{border:solid var(--line);border-width:0 1px 1px 0;text-align:center;padding:0 1px;height:34px;line-height:1.15;position:relative;vertical-align:middle;color:var(--ink)}
   .yeartable td.ycell{cursor:pointer}
-  .yeartable td.outside{color:var(--sub);opacity:.35;cursor:default}
+  .yeartable td.mtop{border-top:2px solid var(--sub)}
+  .yeartable td.mleft{border-left:2px solid var(--sub)}
   .yeartable td.vac{background:repeating-linear-gradient(45deg,var(--vacation-tint),var(--vacation-tint) 4px,var(--vacation-tint2) 4px,var(--vacation-tint2) 8px)}
   .yeartable td.weekend{background:var(--bg)}
+  .yeartable td.today{background:repeating-linear-gradient(45deg,var(--today-tint),var(--today-tint) 4px,var(--today-tint2) 4px,var(--today-tint2) 8px)}
+  .yeartable td.today .ynum{font-weight:700}
   .yeartable td .ynum{font-size:.62rem;display:block}
   .yeartable td .ydotrow{display:block}
   .yeartable td .ydot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-top:1px}
@@ -136,9 +145,10 @@
   </div>
 
   <div class="monthnav">
-    <button id="prevMonth" aria-label="Vorige">‹</button>
+    <button class="hidden" id="prevMonth" aria-label="Vorige">‹</button>
     <div class="label" id="monthLabel"></div>
-    <button id="nextMonth" aria-label="Volgende">›</button>
+    <button id="btnToday">Vandaag</button>
+    <button class="hidden" id="nextMonth" aria-label="Volgende">›</button>
   </div>
 
   <div id="calendar" class="hidden"></div>

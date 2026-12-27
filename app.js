@@ -16,7 +16,9 @@ let vacations = {};
 let schedule = { ...DEFAULT_SCHEDULE };
 let viewMonth = new Date(); viewMonth.setDate(1); viewMonth.setHours(0,0,0,0);
 let currentView = 'year';
-let viewYear = new Date().getFullYear();
+// Het jaaroverzicht is één doorlopende lijst weken; onderaan komt er vanzelf een jaar bij.
+const yearFrom = new Date().getFullYear() - 1;
+let yearTo = yearFrom + 3;
 
 function toast(msg){
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -125,7 +127,7 @@ function renderLegend(){
 }
 
 function renderMonthLabel(){
-  if(currentView==='year'){ $('monthLabel').textContent = String(viewYear); return; }
+  if(currentView==='year'){ updateYearLabel(); return; }
   $('monthLabel').textContent = viewMonth.toLocaleDateString('nl-BE',{month:'long',year:'numeric'});
 }
 
@@ -156,17 +158,18 @@ function renderCalendar(){
     let rowClass = 'day';
     if(isWeekend) rowClass += ' weekend';
     if(vac) rowClass += ' vacation';
+    if(key === fmt(new Date())) rowClass += ' today';
 
     let inner = '';
+    const assign = pk ? `<div class="assign"><span class="dot" style="background:${pk.color||'#999'}"></span><span class="name">${escapeHtml(pk.personName)}</span></div>${pk.note ? `<div class="placeholder">${escapeHtml(pk.note)}</div>` : ''}` : '';
     if(vac){
-      inner = `<div class="dayinfo"><div class="vlabel">${escapeHtml(vac.label || 'Vakantie / vrije dag')}</div></div>`;
+      inner = `<div class="dayinfo"><div class="vlabel">${escapeHtml(vac.label || 'Vakantie / vrije dag')}</div>${assign}</div><div class="arrow">›</div>`;
     } else if(isWeekend){
       inner = `<div class="dayinfo"><span class="placeholder">—</span></div>`;
     } else {
       inner = `<div class="dayinfo">
         <div class="daytime">${escapeHtml(schoolTime)}</div>
-        ${pk ? `<div class="assign"><span class="dot" style="background:${pk.color||'#999'}"></span><span class="name">${escapeHtml(pk.personName)}</span></div>${pk.note ? `<div class="placeholder">${escapeHtml(pk.note)}</div>` : ''}`
-             : `<div class="placeholder">Nog niet ingepland</div>`}
+        ${assign || `<div class="placeholder">Nog niet ingepland</div>`}
       </div><div class="arrow">›</div>`;
     }
 
@@ -183,83 +186,128 @@ function renderCalendar(){
   cal.querySelectorAll('.day').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-date');
-      const vac = vacations[key];
-      const isWeekendPlain = btn.hasAttribute('data-nodetail');
-      if(vac){ openVacationEdit(key, vac); return; }
-      if(isWeekendPlain) return;
+      if(btn.hasAttribute('data-nodetail')) return;
       openDaySheet(key);
     });
   });
 }
 
 function renderYearGrid(){
-  const start = new Date(viewYear,0,1);
-  const startDow = (start.getDay()+6)%7;
-  const gridStart = new Date(start); gridStart.setDate(gridStart.getDate()-startDow);
-  const end = new Date(viewYear,11,31);
-  const endDow = (end.getDay()+6)%7;
-  const gridEnd = new Date(end); gridEnd.setDate(gridEnd.getDate()+(6-endDow));
+  const grid = $('yearGrid');
+  const today = fmt(new Date());
+  const d = new Date(yearFrom,0,1);
+  d.setDate(d.getDate()-(d.getDay()+6)%7);
+  const end = new Date(yearTo,11,31);
 
-  let html = '<table class="yeartable"><thead><tr><th></th>'
-    + ['Maa','Din','Woe','Don','Vrij','Zat','Zon'].map(d=>`<th>${d}</th>`).join('') + '</tr></thead><tbody>';
+  let html = '<table class="yeartable"><thead><tr><th class="monthcell"></th>'
+    + ['Maa','Din','Woe','Don','Vrij','Zat','Zon'].map(n=>`<th>${n}</th>`).join('') + '</tr></thead><tbody>';
 
-  let d = new Date(gridStart);
-  let lastMonth = -1;
-  while(d <= gridEnd){
-    const weekStart = new Date(d);
+  while(d <= end){
+    let cells = '';
     let monthLabel = '';
-    if(weekStart.getMonth() !== lastMonth){
-      monthLabel = weekStart.toLocaleDateString('nl-BE',{month:'short'}).replace('.','');
-      lastMonth = weekStart.getMonth();
-    }
-    html += `<tr><td class="monthcell">${monthLabel}</td>`;
+    const monday = fmt(d);
     for(let i=0;i<7;i++){
-      const inYear = d.getFullYear()===viewYear;
       const key = fmt(d);
-      const vac = inYear ? vacations[key] : null;
-      const pk = inYear ? pickups[key] : null;
-      const dow = d.getDay();
-      const isWeekend = dow===0||dow===6;
+      const vac = vacations[key];
+      const pk = pickups[key];
       let cls = 'ycell';
       let style = '';
-      if(!inYear) cls += ' outside';
-      else if(vac) cls += ' vac';
-      else if(isWeekend) cls += ' weekend';
-      if(pk && !vac) style = ` style="background:${pk.color}22"`;
-      html += `<td class="${cls}"${inYear ? ` data-date="${key}"` : ''}${style}><span class="ynum">${d.getDate()}</span>${pk && !vac ? `<span class="ydotrow"><span class="ydot" style="background:${pk.color}"></span></span>` : ''}${vac ? '<span class="yvac">●</span>' : ''}</td>`;
+      if(vac) cls += ' vac';
+      else if(i > 4) cls += ' weekend';
+      if(key === today) cls += ' today';
+      else if(pk && !vac) style = ` style="background:${pk.color}22"`;
+      if(d.getDate() <= 7) cls += ' mtop';
+      if(d.getDate() === 1){
+        if(i > 0) cls += ' mleft';
+        monthLabel = d.toLocaleDateString('nl-BE',{month:'short'}).replace('.','') + (d.getMonth()===0 ? '<br>' + d.getFullYear() : '');
+      }
+      cells += `<td class="${cls}" data-date="${key}"${style}><span class="ynum">${d.getDate()}</span>${pk ? `<span class="ydotrow"><span class="ydot" style="background:${pk.color}"></span></span>` : ''}</td>`;
       d.setDate(d.getDate()+1);
     }
-    html += '</tr>';
+    html += `<tr data-week="${monday}"><td class="monthcell">${monthLabel}</td>${cells}</tr>`;
   }
   html += '</tbody></table>';
-  $('yearGrid').innerHTML = html;
+  if(html === renderYearGrid.last) return;
+  renderYearGrid.last = html;
+  const top = grid.scrollTop;
+  grid.innerHTML = html;
+  grid.scrollTop = top;
+}
 
-  $('yearGrid').querySelectorAll('td.ycell[data-date]').forEach(td=>{
-    td.addEventListener('click', ()=>{
-      const key = td.getAttribute('data-date');
-      const vac = vacations[key];
-      const isWeekendPlain = td.classList.contains('weekend') && !vac;
-      if(vac){ openVacationEdit(key, vac); return; }
-      if(isWeekendPlain) return;
-      openDaySheet(key);
-    });
+function onYearClick(e){
+  const td = e.target.closest('td.ycell');
+  if(!td) return;
+  const key = td.getAttribute('data-date');
+  if(td.classList.contains('weekend')) return;
+  openDaySheet(key);
+}
+
+// Zet de week van deze datum bovenaan in het jaaroverzicht.
+function scrollYearTo(date){
+  const grid = $('yearGrid');
+  const td = grid.querySelector(`td[data-date="${fmt(date)}"]`);
+  if(!td) return;
+  grid.scrollTop += td.parentElement.getBoundingClientRect().top - grid.getBoundingClientRect().top - grid.querySelector('thead').offsetHeight;
+  updateYearLabel();
+}
+
+function topWeek(){
+  const grid = $('yearGrid');
+  const edge = grid.getBoundingClientRect().top + (grid.querySelector('thead') ? grid.querySelector('thead').offsetHeight : 0) + 4;
+  const row = [...grid.querySelectorAll('tr[data-week]')].find(r => r.getBoundingClientRect().bottom > edge);
+  return row ? new Date(row.getAttribute('data-week')+'T00:00:00') : null;
+}
+
+function updateYearLabel(){
+  const d = topWeek();
+  if(!d) return;
+  d.setDate(d.getDate()+6);
+  $('monthLabel').textContent = d.toLocaleDateString('nl-BE',{month:'long',year:'numeric'});
+}
+
+function onYearScroll(){
+  if(currentView !== 'year' || onYearScroll.busy) return;
+  onYearScroll.busy = true;
+  requestAnimationFrame(()=>{
+    onYearScroll.busy = false;
+    const grid = $('yearGrid');
+    if(yearTo < yearFrom + 15 && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 1200){ yearTo++; renderYearGrid(); }
+    updateYearLabel();
   });
 }
 
+function goToday(){
+  const now = new Date();
+  viewMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if(currentView==='year'){ scrollYearTo(now); return; }
+  renderCalendar();
+  const cal = $('calendar'), row = cal.querySelector('.day.today');
+  if(row) cal.scrollTop += row.closest('.week').getBoundingClientRect().top - cal.getBoundingClientRect().top;
+}
+
 function setView(v){
+  if(v === currentView) return;
+  if(v==='month'){ const d = topWeek(); if(d){ d.setDate(d.getDate()+6); viewMonth = new Date(d.getFullYear(), d.getMonth(), 1); } }
   currentView = v;
   $('viewMonthBtn').classList.toggle('active', v==='month');
   $('viewYearBtn').classList.toggle('active', v==='year');
   $('calendar').classList.toggle('hidden', v!=='month');
   $('yearGrid').classList.toggle('hidden', v!=='year');
-  if(v==='year'){ viewYear = viewMonth.getFullYear(); renderYearGrid(); }
-  else { renderCalendar(); }
+  $('prevMonth').classList.toggle('hidden', v!=='month');
+  $('nextMonth').classList.toggle('hidden', v!=='month');
+  const now = new Date();
+  const isNow = viewMonth.getFullYear()===now.getFullYear() && viewMonth.getMonth()===now.getMonth();
+  if(v==='year'){ while(viewMonth.getFullYear() > yearTo) yearTo++; renderYearGrid(); }
+  else renderCalendar();
+  if(isNow) goToday();
+  else if(v==='year') scrollYearTo(viewMonth);
+  else $('calendar').scrollTop = 0;
   renderMonthLabel();
 }
 
 function refreshViews(){
-  renderCalendar();
   if(currentView==='year') renderYearGrid();
+  else { const cal = $('calendar'), top = cal.scrollTop; renderCalendar(); cal.scrollTop = top; }
 }
 
 // ---------- day booking sheet ----------
@@ -271,7 +319,8 @@ function openDaySheet(key){ if(!configured){ toast('Nog niet verbonden.'); retur
   const date = new Date(key+'T00:00:00');
   const dow = date.getDay();
   const dayKey = DAYKEYS[dow];
-  const schoolTime = schedule[dayKey] || '';
+  const vac = vacations[key];
+  const schoolTime = vac ? (vac.label || 'Vakantie') : (schedule[dayKey] || '');
   const pk = pickups[key];
   const niceDate = date.toLocaleDateString('nl-BE',{weekday:'long',day:'numeric',month:'long'});
 
@@ -279,7 +328,7 @@ function openDaySheet(key){ if(!configured){ toast('Nog niet verbonden.'); retur
   sheet.innerHTML = `
     <div class="closebar"><span></span></div>
     <h2>${escapeHtml(niceDate)}</h2>
-    <p class="sub">${escapeHtml(schoolTime)}</p>
+    <p class="sub">${escapeHtml(schoolTime)}${vac ? ' · <button class="mini" id="btnEditVac">vrije dag aanpassen</button>' : ''}</p>
     ${pk ? `<div class="current-assign">
         <div class="who"><span class="dot" style="background:${pk.color||'#999'}"></span>${escapeHtml(pk.personName)}</div>
         <button class="mini" id="btnClearPickup">verwijderen</button>
@@ -319,6 +368,7 @@ function openDaySheet(key){ if(!configured){ toast('Nog niet verbonden.'); retur
     });
   });
 
+  if(vac) $('btnEditVac').addEventListener('click', ()=>{ closeSheet('daySheetBackdrop'); openVacationEdit(key, vac); });
   $('btnCancelDay').addEventListener('click', ()=>closeSheet('daySheetBackdrop'));
   if($('btnClearPickup')) $('btnClearPickup').addEventListener('click', ()=>clearPickup(key));
   $('btnSaveCustom').addEventListener('click', ()=>{
@@ -434,7 +484,7 @@ function openVacationSheet(){ if(!configured){ toast('Nog niet verbonden.'); ret
   sheet.innerHTML = `
     <div class="closebar"><span></span></div>
     <h2>Vakantie / vrije dagen plannen</h2>
-    <p class="sub">Markeer een periode als schoolvrij — die dagen worden niet ingepland.</p>
+    <p class="sub">Markeer een periode als schoolvrij. Je kan op die dagen nog altijd een ophaling inboeken.</p>
     <div class="field"><label>Van</label><input type="date" id="vacFrom"></div>
     <div class="field"><label>Tot en met</label><input type="date" id="vacTo"></div>
     <div class="field"><label>Label</label><input type="text" id="vacLabel" placeholder="bv. Herfstvakantie"></div>
@@ -517,14 +567,12 @@ function openScheduleSheet(){ if(!configured){ toast('Nog niet verbonden.'); ret
 
 // ---------- init ----------
 
-$('prevMonth').addEventListener('click', ()=>{
-  if(currentView==='year'){ viewYear--; renderYearGrid(); renderMonthLabel(); }
-  else { viewMonth.setMonth(viewMonth.getMonth()-1); renderCalendar(); }
-});
-$('nextMonth').addEventListener('click', ()=>{
-  if(currentView==='year'){ viewYear++; renderYearGrid(); renderMonthLabel(); }
-  else { viewMonth.setMonth(viewMonth.getMonth()+1); renderCalendar(); }
-});
+const stepMonth = n => { viewMonth.setMonth(viewMonth.getMonth()+n); renderCalendar(); $('calendar').scrollTop = 0; };
+$('prevMonth').addEventListener('click', ()=>stepMonth(-1));
+$('nextMonth').addEventListener('click', ()=>stepMonth(1));
+$('btnToday').addEventListener('click', goToday);
+$('yearGrid').addEventListener('click', onYearClick);
+$('yearGrid').addEventListener('scroll', onYearScroll, { passive:true });
 $('viewMonthBtn').addEventListener('click', ()=>setView('month'));
 $('viewYearBtn').addEventListener('click', ()=>setView('year'));
 $('btnPeople').addEventListener('click', openPeopleSheet);
@@ -534,7 +582,7 @@ $('btnSchedule').addEventListener('click', openScheduleSheet);
   $(id).addEventListener('click', (e)=>{ if(e.target.id===id) closeSheet(id); });
 });
 
-renderCalendar();
 renderYearGrid();
 renderLegend();
+goToday();
 initSupabase();
